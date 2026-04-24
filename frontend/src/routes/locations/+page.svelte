@@ -4,7 +4,7 @@
 	import LocationCard from '$lib/components/cards/LocationCard.svelte';
 	import CategoryFilterDropdown from '$lib/components/CategoryFilterDropdown.svelte';
 	import CategoryModal from '$lib/components/CategoryModal.svelte';
-	import type { Location } from '$lib/types';
+	import type { Location, Country, City } from '$lib/types';
 	import { onMount, tick } from 'svelte';
 	import { t } from 'svelte-i18n';
 
@@ -21,6 +21,19 @@
 	export let data: any;
 
 	let adventures: Location[] = data.props.adventures || [];
+	let countries: Country[] = data.props.countries || [];
+	let selectedCountries: string[] = $page.url.searchParams.getAll('country_code');
+	let countrySearch: string = '';
+	$: filteredCountries = countrySearch.trim()
+		? countries.filter((c) => c.name.toLowerCase().includes(countrySearch.toLowerCase()))
+		: countries;
+
+	let cities: City[] = data.props.cities || [];
+	let selectedCities: string[] = $page.url.searchParams.getAll('city_id');
+	let citySearch: string = '';
+	$: filteredCities = citySearch.trim()
+		? cities.filter((c) => c.name.toLowerCase().includes(citySearch.toLowerCase()))
+		: cities;
 
 	let currentSort = {
 		order_by: '',
@@ -365,6 +378,92 @@
 							</button>
 						</div>
 
+						<!-- Country Filter -->
+						{#if countries.length > 0}
+							<div class="card bg-base-200/50 p-4">
+								<h3 class="font-semibold text-lg mb-4 flex items-center gap-2 capitalize">
+									<MapMarker class="w-5 h-5" />
+									{$t('adventures.country')}
+								</h3>
+								<input
+									type="text"
+									class="input input-bordered input-sm w-full mb-2"
+									placeholder="Search..."
+									autocomplete="off"
+									bind:value={countrySearch}
+								/>
+								<div class="space-y-1 max-h-56 overflow-y-auto">
+									{#each filteredCountries as country}
+										<label class="label cursor-pointer justify-start gap-2 p-1 rounded-lg hover:bg-base-300/50">
+											<input
+												type="checkbox"
+												name="country_code"
+												value={country.country_code}
+												class="checkbox checkbox-primary checkbox-sm"
+												checked={selectedCountries.includes(country.country_code)}
+												on:change={(e) => {
+													if (e.currentTarget.checked) {
+														selectedCountries = [...selectedCountries, country.country_code];
+													} else {
+														selectedCountries = selectedCountries.filter((c) => c !== country.country_code);
+													}
+													countrySearch = '';
+													doApplyFilters();
+												}}
+											/>
+											<span class="label-text text-sm">{country.name}</span>
+										</label>
+									{/each}
+									{#if filteredCountries.length === 0}
+										<p class="text-sm text-base-content/50 px-1">{$t('adventures.no_results')}</p>
+									{/if}
+								</div>
+							</div>
+						{/if}
+
+						<!-- City Filter -->
+						{#if cities.length > 0}
+							<div class="card bg-base-200/50 p-4">
+								<h3 class="font-semibold text-lg mb-4 flex items-center gap-2 capitalize">
+									<MapMarker class="w-5 h-5" />
+									{$t('adventures.city')}
+								</h3>
+								<input
+									type="text"
+									class="input input-bordered input-sm w-full mb-2"
+									placeholder="Search..."
+									autocomplete="off"
+									bind:value={citySearch}
+								/>
+								<div class="space-y-1 max-h-56 overflow-y-auto">
+									{#each filteredCities as city}
+										<label class="label cursor-pointer justify-start gap-2 p-1 rounded-lg hover:bg-base-300/50">
+											<input
+												type="checkbox"
+												name="city_id"
+												value={city.id}
+												class="checkbox checkbox-primary checkbox-sm"
+												checked={selectedCities.includes(city.id)}
+												on:change={(e) => {
+													if (e.currentTarget.checked) {
+														selectedCities = [...selectedCities, city.id];
+													} else {
+														selectedCities = selectedCities.filter((c) => c !== city.id);
+													}
+													citySearch = '';
+													doApplyFilters();
+												}}
+											/>
+											<span class="label-text text-sm">{city.name}</span>
+										</label>
+									{/each}
+									{#if filteredCities.length === 0}
+										<p class="text-sm text-base-content/50 px-1">{$t('adventures.no_results')}</p>
+									{/if}
+								</div>
+							</div>
+						{/if}
+
 						<!-- Sort Options -->
 						<div class="card bg-base-200/50 p-4">
 							<h3 class="font-semibold text-lg mb-4 flex items-center gap-2">
@@ -387,6 +486,7 @@
 											value="asc"
 											aria-label={$t('adventures.ascending')}
 											checked={currentSort.order === 'asc'}
+											on:change={doApplyFilters}
 										/>
 										<input
 											class="join-item btn btn-sm flex-1"
@@ -396,6 +496,7 @@
 											value="desc"
 											aria-label={$t('adventures.descending')}
 											checked={currentSort.order === 'desc'}
+											on:change={doApplyFilters}
 										/>
 									</div>
 								</div>
@@ -415,6 +516,7 @@
 												value="updated_at"
 												class="radio radio-primary radio-sm"
 												checked={currentSort.order_by === 'updated_at'}
+												on:change={doApplyFilters}
 											/>
 											<span class="label-text text-sm">{$t('adventures.updated')}</span>
 										</label>
@@ -427,6 +529,7 @@
 												value="name"
 												class="radio radio-primary radio-sm"
 												checked={currentSort.order_by === 'name'}
+												on:change={doApplyFilters}
 											/>
 											<span class="label-text text-sm">{$t('adventures.name')}</span>
 										</label>
@@ -439,6 +542,7 @@
 												value="date"
 												class="radio radio-primary radio-sm"
 												checked={currentSort.order_by === 'date'}
+												on:change={doApplyFilters}
 											/>
 											<span class="label-text text-sm">{$t('adventures.date')}</span>
 										</label>
@@ -451,6 +555,7 @@
 												value="rating"
 												class="radio radio-primary radio-sm"
 												checked={currentSort.order_by === 'rating'}
+												on:change={doApplyFilters}
 											/>
 											<span class="label-text text-sm">{$t('adventures.rating')}</span>
 										</label>
@@ -474,6 +579,7 @@
 									value="all"
 									aria-label={$t('adventures.all')}
 									checked={currentSort.is_visited === 'all'}
+									on:change={doApplyFilters}
 								/>
 								<input
 									class="join-item btn btn-sm flex-1"
@@ -483,6 +589,7 @@
 									value="true"
 									aria-label={$t('adventures.visited')}
 									checked={currentSort.is_visited === 'true'}
+									on:change={doApplyFilters}
 								/>
 								<input
 									class="join-item btn btn-sm flex-1"
@@ -492,6 +599,7 @@
 									value="false"
 									aria-label={$t('adventures.not_visited')}
 									checked={currentSort.is_visited === 'false'}
+									on:change={doApplyFilters}
 								/>
 							</div>
 						</div>
@@ -526,10 +634,6 @@
 							</label>
 						</div>
 
-						<button type="submit" class="btn btn-primary w-full gap-2">
-							<Filter class="w-4 h-4" />
-							{$t('adventures.filter')}
-						</button>
 					</form>
 				</div>
 			</div>

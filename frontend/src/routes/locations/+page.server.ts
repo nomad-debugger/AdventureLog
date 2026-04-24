@@ -27,21 +27,30 @@ export const load = (async (event) => {
 		const order_direction = event.url.searchParams.get('order_direction') || 'asc';
 		const page = event.url.searchParams.get('page') || '1';
 		const is_visited = event.url.searchParams.get('is_visited') || 'all';
+		const country_codes = event.url.searchParams.getAll('country_code');
+		const city_ids = event.url.searchParams.getAll('city_id');
 
-		let initialFetch = await event.fetch(
-			`${serverEndpoint}/api/locations/filtered?types=${typeString}&order_by=${order_by}&order_direction=${order_direction}&include_collections=${include_collections}&page=${page}&is_visited=${is_visited}`,
-			{
-				headers: {
-					Cookie: `sessionid=${event.cookies.get('sessionid')}`
-				},
+		const sessionCookie = `sessionid=${event.cookies.get('sessionid')}`;
+
+		const [initialFetch, countriesFetch, citiesFetch] = await Promise.all([
+			event.fetch(
+				`${serverEndpoint}/api/locations/filtered?types=${typeString}&order_by=${order_by}&order_direction=${order_direction}&include_collections=${include_collections}&page=${page}&is_visited=${is_visited}${country_codes.map((c) => `&country_code=${c}`).join('')}${city_ids.map((c) => `&city_id=${c}`).join('')}`,
+				{ headers: { Cookie: sessionCookie }, credentials: 'include' }
+			),
+			event.fetch(`${serverEndpoint}/api/locations/countries/`, {
+				headers: { Cookie: sessionCookie },
 				credentials: 'include'
-			}
-		);
+			}),
+			event.fetch(`${serverEndpoint}/api/locations/cities/`, {
+				headers: { Cookie: sessionCookie },
+				credentials: 'include'
+			})
+		]);
 
 		if (!initialFetch.ok) {
 			let error_message = await initialFetch.json();
 			console.error(error_message);
-			console.error('Failed to fetch visited adventures');
+			console.error('Failed to fetch adventures');
 			return redirect(302, '/login');
 		} else {
 			let res = await initialFetch.json();
@@ -51,10 +60,15 @@ export const load = (async (event) => {
 			adventures = [...adventures, ...visited];
 		}
 
+		const countries = countriesFetch.ok ? await countriesFetch.json() : [];
+		const cities = citiesFetch.ok ? await citiesFetch.json() : [];
+
 		return {
 			props: {
 				adventures,
-				count
+				count,
+				countries,
+				cities
 			}
 		};
 	}
