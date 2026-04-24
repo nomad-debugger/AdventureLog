@@ -225,6 +225,7 @@
 		"day": "Day",
 		"days": "days",
 		"country": "country",
+		"all_countries": "All Countries",
 		"in": "in",
 		"status_filter": "Status Filter",
 		"filters_and_sort": "Filters & Sort",

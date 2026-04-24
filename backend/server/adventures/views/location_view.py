@@ -185,11 +185,45 @@ class LocationViewSet(viewsets.ModelViewSet):
             user=request.user.id
         )
 
+        # Apply country filter
+        country_codes = request.query_params.getlist('country_code')
+        if country_codes:
+            queryset = queryset.filter(country__country_code__in=country_codes)
+
+        # Apply city filter
+        city_ids = request.query_params.getlist('city_id')
+        if city_ids:
+            queryset = queryset.filter(city__id__in=city_ids)
+
         # Apply visit status filtering
         queryset = self._apply_visit_filtering(queryset, request)
         queryset = self.apply_sorting(queryset)
-        
+
         return self.paginate_and_respond(queryset, request)
+
+    @action(detail=False, methods=['get'])
+    def countries(self, request):
+        """Return distinct countries that the user has locations in."""
+        from worldtravel.models import Country
+        from worldtravel.serializers import CountrySerializer
+        country_ids = Location.objects.filter(
+            user=request.user, country__isnull=False
+        ).values_list('country_id', flat=True).distinct()
+        countries = Country.objects.filter(id__in=country_ids).order_by('name')
+        serializer = CountrySerializer(countries, many=True)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=['get'])
+    def cities(self, request):
+        """Return distinct cities that the user has locations in."""
+        from worldtravel.models import City
+        from worldtravel.serializers import CitySerializer
+        city_ids = Location.objects.filter(
+            user=request.user, city__isnull=False
+        ).values_list('city_id', flat=True).distinct()
+        cities = City.objects.filter(id__in=city_ids).order_by('name')
+        serializer = CitySerializer(cities, many=True)
+        return Response(serializer.data)
 
     @action(detail=False, methods=['get'])
     def all(self, request):
