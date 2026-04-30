@@ -74,6 +74,9 @@ class ImmichIntegrationView(viewsets.ViewSet):
         arguments = {}
         if query:
             arguments['query'] = query
+        album_id = request.query_params.get('album_id', '')
+        if album_id:
+            arguments['albumId'] = album_id
         if date:
             # Create date range for the entire selected day
             from datetime import datetime, timedelta
