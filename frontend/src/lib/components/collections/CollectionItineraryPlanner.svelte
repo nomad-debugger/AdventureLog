@@ -12,9 +12,11 @@
 	} from '$lib/types';
 	// @ts-ignore
 	import { DateTime } from 'luxon';
+	import { onMount } from 'svelte';
 	import { dndzone, TRIGGERS, SHADOW_ITEM_MARKER_PROPERTY_NAME } from 'svelte-dnd-action';
 	import { flip } from 'svelte/animate';
 	import CalendarBlank from '~icons/mdi/calendar-blank';
+	import Camera from '~icons/mdi/camera';
 	import Bed from '~icons/mdi/bed';
 	import Info from '~icons/mdi/information';
 	import Plus from '~icons/mdi/plus';
@@ -30,6 +32,7 @@
 	import ChecklistModal from '$lib/components/ChecklistModal.svelte';
 	import ItineraryLinkModal from '$lib/components/collections/ItineraryLinkModal.svelte';
 	import ItineraryDayPickModal from '$lib/components/collections/ItineraryDayPickModal.svelte';
+	import ImageDisplayModal from '$lib/components/ImageDisplayModal.svelte';
 	import Car from '~icons/mdi/car';
 	import LocationMarker from '~icons/mdi/map-marker';
 	import { t } from 'svelte-i18n';
@@ -77,6 +80,44 @@
 	// Check if auto-generate is available (only for users with modify permission)
 	$: canAutoGenerate =
 		canModify && collection.itinerary?.length === 0 && hasDatedRecords(collection);
+
+	// Immich per-day photos
+	let immichPhotosByDay: Record<string, any[]> = {};
+	let isImmichDayModalOpen = false;
+	let immichDayModalImages: any[] = [];
+	let immichDayModalIndex = 0;
+
+	function openImmichDayModal(photos: any[], index: number) {
+		immichDayModalImages = photos.map((p) => ({ id: p.id, image: p.image_url, is_primary: false, immich_id: p.id }));
+		immichDayModalIndex = index;
+		isImmichDayModalOpen = true;
+	}
+
+	async function loadImmichPhotosForDays(dayList: DayGroup[]) {
+		if (!collection.immich_album_id || dayList.length === 0) return;
+		await Promise.all(
+			dayList.map(async (day) => {
+				try {
+					const res = await fetch(
+						`/api/integrations/immich/search?date=${day.date}&album_id=${collection.immich_album_id}`
+					);
+					if (res.ok) {
+						const data = await res.json();
+						const photos = data.results ?? [];
+						if (photos.length > 0) {
+							immichPhotosByDay = { ...immichPhotosByDay, [day.date]: photos };
+						}
+					}
+				} catch {}
+			})
+		);
+	}
+
+	onMount(() => {
+		if (collection.immich_album_id) {
+			loadImmichPhotosForDays(days);
+		}
+	});
 
 	function hasDatedRecords(collection: Collection): boolean {
 		// Check if collection has any dated records
@@ -2395,6 +2436,32 @@
 							</div>
 						</div>
 					{/if}
+
+					<!-- Immich day photos -->
+					{#if immichPhotosByDay[day.date]?.length > 0}
+						<div class="mt-4 pt-4 border-t border-base-300">
+							<div class="flex items-center gap-2 mb-2 opacity-60">
+								<Camera class="w-3.5 h-3.5" />
+								<span class="text-xs font-medium">Photos from this day</span>
+							</div>
+							<div class="flex gap-2 overflow-x-auto pb-1">
+								{#each immichPhotosByDay[day.date].slice(0, 12) as photo, i (photo.id)}
+									<button
+										type="button"
+										class="flex-shrink-0 w-20 h-20 rounded-lg overflow-hidden bg-base-300 cursor-pointer"
+										on:click={() => openImmichDayModal(immichPhotosByDay[day.date], i)}
+									>
+										<img
+											src={photo.image_url}
+											alt=""
+											class="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
+											loading="lazy"
+										/>
+									</button>
+								{/each}
+							</div>
+						</div>
+					{/if}
 				</div>
 			</div>
 		{/each}
@@ -2525,4 +2592,12 @@
 			</div>
 		{/if}
 	</div>
+{/if}
+
+{#if isImmichDayModalOpen}
+	<ImageDisplayModal
+		images={immichDayModalImages}
+		initialIndex={immichDayModalIndex}
+		on:close={() => (isImmichDayModalOpen = false)}
+	/>
 {/if}

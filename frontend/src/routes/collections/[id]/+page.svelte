@@ -25,6 +25,7 @@
 	import { getBasemapUrl } from '$lib';
 	import { formatMoney, toMoneyValue, DEFAULT_CURRENCY } from '$lib/money';
 	import FolderMultiple from '~icons/mdi/folder-multiple';
+	import ExternalLink from '~icons/mdi/open-in-new';
 	import FormatListBulleted from '~icons/mdi/format-list-bulleted';
 	import Timeline from '~icons/mdi/timeline';
 	import Map from '~icons/mdi/map';
@@ -663,10 +664,50 @@
 	$: calendarLocation = selectedCalendarEvent?.extendedProps?.location || '';
 	$: calendarDescription = selectedCalendarEvent?.extendedProps?.description || '';
 
+	// Immich sidebar photos
+	let immichSidebarPhotos: any[] = [];
+	let immichAlbumUrl: string | null = null;
+	let isImmichSidebarModalOpen = false;
+	let immichSidebarModalIndex = 0;
+
+	$: immichSidebarModalImages = immichSidebarPhotos.map((p) => ({
+		id: p.id,
+		image: p.image_url,
+		is_primary: false,
+		immich_id: p.id
+	}));
+
+	function openImmichSidebarModal(index: number) {
+		immichSidebarModalIndex = index;
+		isImmichSidebarModalOpen = true;
+	}
+
+	async function loadImmichSidebarPhotos() {
+		if (!collection?.immich_album_id) return;
+		try {
+			const res = await fetch(`/api/integrations/immich/albums/${collection.immich_album_id}`);
+			if (res.ok) {
+				const json = await res.json();
+				const assets: any[] = json.results ?? [];
+				// shuffle and take up to 6
+				immichSidebarPhotos = assets
+					.map((a) => ({ a, sort: Math.random() }))
+					.sort((x, y) => x.sort - y.sort)
+					.map((x) => x.a)
+					.slice(0, 12);
+			}
+		} catch {}
+		const serverUrl: string | null = (data.user as any)?.immich_server_url ?? null;
+		if (serverUrl && collection.immich_album_id) {
+			immichAlbumUrl = `${serverUrl.replace(/\/api$/, '')}/albums/${collection.immich_album_id}`;
+		}
+	}
+
 	onMount(async () => {
 		if (!collection) {
 			notFound = true;
 		}
+		await loadImmichSidebarPhotos();
 	});
 
 	function goToSlide(index: number) {
@@ -813,6 +854,15 @@
 		initialIndex={modalInitialIndex}
 		name={collection.name}
 		on:close={closeImageModal}
+	/>
+{/if}
+
+{#if isImmichSidebarModalOpen}
+	<ImageDisplayModal
+		images={immichSidebarModalImages}
+		initialIndex={immichSidebarModalIndex}
+		name={collection.name}
+		on:close={() => (isImmichSidebarModalOpen = false)}
 	/>
 {/if}
 
@@ -1486,6 +1536,42 @@
 						</div>
 					</div>
 				</div>
+
+				<!-- Immich Album Photos -->
+				{#if immichSidebarPhotos.length > 0}
+					<div class="card bg-base-200 shadow-xl">
+						<div class="card-body">
+							<h3 class="card-title text-lg mb-4">📷 Album Photos</h3>
+							<div class="grid grid-cols-3 gap-1.5">
+								{#each immichSidebarPhotos as photo, i (photo.id)}
+									<button
+										type="button"
+										class="aspect-square rounded-lg overflow-hidden bg-base-300 cursor-pointer"
+										on:click={() => openImmichSidebarModal(i)}
+									>
+										<img
+											src={photo.image_url}
+											alt=""
+											class="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
+											loading="lazy"
+										/>
+									</button>
+								{/each}
+							</div>
+							{#if immichAlbumUrl}
+								<a
+									href={immichAlbumUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+									class="btn btn-outline btn-sm mt-3 gap-2 w-full"
+								>
+									<ExternalLink class="w-4 h-4" />
+									View more on Immich
+								</a>
+							{/if}
+						</div>
+					</div>
+				{/if}
 
 				<!-- Additional Images (from locations) -->
 				{#if heroImages && heroImages.length > 0}

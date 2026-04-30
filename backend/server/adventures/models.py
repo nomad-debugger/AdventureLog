@@ -287,6 +287,7 @@ class Collection(models.Model):
     is_archived = models.BooleanField(default=False)
     shared_with = models.ManyToManyField(User, related_name='shared_with', blank=True)
     link = models.URLField(blank=True, null=True, max_length=2083)
+    immich_album_id = models.CharField(max_length=255, blank=True, null=True)
     primary_image = models.ForeignKey(
         'ContentImage',
         on_delete=models.SET_NULL,
