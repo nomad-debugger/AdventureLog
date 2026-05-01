@@ -159,6 +159,7 @@ export type Collection = {
 	link?: string | null;
 	primary_image?: ContentImage | null;
 	primary_image_id?: string | null;
+	immich_album_id?: string | null;
 	itinerary: CollectionItineraryItem[];
 	itinerary_days: CollectionItineraryDay[]; // Day metadata (names/descriptions)
 	status: 'folder' | 'upcoming' | 'in_progress' | 'completed';

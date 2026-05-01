@@ -758,6 +758,7 @@ class CollectionSerializer(CustomModelSerializer):
             'days_until_start',
             'primary_image',
             'primary_image_id',
+            'immich_album_id',
         ]
         read_only_fields = ['id', 'created_at', 'updated_at', 'user', 'shared_with', 'status', 'days_until_start', 'primary_image']
 

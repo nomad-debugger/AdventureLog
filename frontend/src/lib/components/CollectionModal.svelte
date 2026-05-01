@@ -5,7 +5,7 @@
 	import MarkdownEditor from './MarkdownEditor.svelte';
 	import { addToast } from '$lib/toasts';
 	import { copyToClipboard } from '$lib/index';
-	import type { Collection, ContentImage, SlimCollection } from '$lib/types';
+	import type { Collection, ContentImage, SlimCollection, ImmichAlbum } from '$lib/types';
 
 	// Icons
 	import CollectionIcon from '~icons/mdi/folder-multiple';
@@ -15,6 +15,7 @@
 	import SaveIcon from '~icons/mdi/content-save';
 	import CloseIcon from '~icons/mdi/close';
 	import ImageIcon from '~icons/mdi/image-multiple';
+	import AlbumIcon from '~icons/mdi/folder-image';
 
 	const dispatch = createEventDispatcher();
 	let modal: HTMLDialogElement;
@@ -42,6 +43,39 @@
 
 	let availableImages: ContentImage[] = [];
 	let coverImageId: string | null = collection.primary_image?.id || null;
+
+	// Immich album state
+	let albums: ImmichAlbum[] = [];
+	let albumSearchQuery = '';
+	let albumInputFocused = false;
+	let selectedAlbumId: string | null = collectionToEdit?.immich_album_id ?? null;
+	let hasImmich = false;
+
+	$: filteredAlbums = albumSearchQuery
+		? albums.filter((a) => a.albumName.toLowerCase().includes(albumSearchQuery.toLowerCase()))
+		: albums;
+	$: selectedAlbumName = albums.find((a) => a.id === selectedAlbumId)?.albumName ?? selectedAlbumId ?? '';
+
+	async function loadAlbums() {
+		try {
+			const res = await fetch('/api/integrations/immich/albums');
+			if (res.ok) {
+				albums = await res.json();
+				hasImmich = true;
+			}
+		} catch {}
+	}
+
+	function selectAlbum(album: ImmichAlbum) {
+		selectedAlbumId = album.id;
+		albumSearchQuery = '';
+		albumInputFocused = false;
+	}
+
+	function clearAlbum() {
+		selectedAlbumId = null;
+		albumSearchQuery = '';
+	}
 
 	function setImagesFromCollection(col: Collection) {
 		const seen = new Map<string, ContentImage>();
@@ -106,6 +140,7 @@
 				collection = { ...collection, ...data };
 				coverImageId = data.primary_image?.id ?? coverImageId;
 				collection.primary_image_id = coverImageId;
+				if (data.immich_album_id !== undefined) selectedAlbumId = data.immich_album_id ?? null;
 				setImagesFromCollection(collection);
 				return;
 			}
@@ -121,7 +156,7 @@
 		if (modal) {
 			modal.showModal();
 		}
-		await loadCollectionDetails();
+		await Promise.all([loadCollectionDetails(), loadAlbums()]);
 	});
 
 	function close() {
@@ -166,7 +201,8 @@
 			end_date: collection.end_date,
 			is_public: collection.is_public,
 			link: collection.link,
-			primary_image_id: coverImageId
+			primary_image_id: coverImageId,
+			immich_album_id: selectedAlbumId
 		};
 
 		// Clean up link: empty/whitespace → null, invalid URL → null
@@ -430,6 +466,69 @@
 							<div class="text-sm">
 								{$t('collection.changing_date_warning')}
 							</div>
+						</div>
+					</div>
+				{/if}
+
+				<!-- Immich Album -->
+				{#if hasImmich || selectedAlbumId}
+					<div class="card bg-base-100 border border-base-300 shadow-lg">
+						<div class="card-body p-6 space-y-4">
+							<div class="flex items-center gap-3">
+								<div class="p-2 bg-primary/10 rounded-lg">
+									<AlbumIcon class="w-5 h-5 text-primary" />
+								</div>
+								<div>
+									<h3 class="text-lg font-semibold">Immich Album</h3>
+									<p class="text-sm text-base-content/60">
+										Link an Immich album to this collection.
+									</p>
+								</div>
+							</div>
+
+							{#if selectedAlbumId}
+								<div class="flex items-center gap-3 p-3 bg-base-200 rounded-xl">
+									<AlbumIcon class="w-4 h-4 text-primary shrink-0" />
+									<span class="flex-1 font-medium truncate">{selectedAlbumName}</span>
+									<button type="button" class="btn btn-ghost btn-sm gap-1" on:click={clearAlbum}>
+										<CloseIcon class="w-4 h-4" />
+										Clear
+									</button>
+								</div>
+							{:else}
+								<div class="form-control relative">
+									<input
+										type="text"
+										bind:value={albumSearchQuery}
+										on:focus={() => (albumInputFocused = true)}
+										on:blur={() => setTimeout(() => (albumInputFocused = false), 150)}
+										placeholder="Search albums by name…"
+										class="input input-bordered w-full"
+									/>
+									{#if albumInputFocused && filteredAlbums.length > 0}
+										<ul
+											class="absolute top-full left-0 right-0 z-50 mt-1 bg-base-100 border border-base-300 rounded-xl shadow-lg max-h-48 overflow-y-auto"
+										>
+											{#each filteredAlbums as album (album.id)}
+												<li>
+													<button
+														type="button"
+														class="w-full text-left px-4 py-2 hover:bg-base-200 transition flex items-center gap-2"
+														on:click={() => selectAlbum(album)}
+													>
+														<AlbumIcon class="w-4 h-4 text-base-content/40 shrink-0" />
+														{album.albumName}
+													</button>
+												</li>
+											{/each}
+										</ul>
+									{:else if albumInputFocused && albumSearchQuery && filteredAlbums.length === 0}
+										<div class="absolute top-full left-0 right-0 z-50 mt-1 bg-base-100 border border-base-300 rounded-xl shadow-lg px-4 py-3 text-sm text-base-content/60">
+											No albums match "{albumSearchQuery}"
+										</div>
+									{/if}
+								</div>
+							{/if}
 						</div>
 					</div>
 				{/if}
