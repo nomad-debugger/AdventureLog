@@ -37,6 +37,21 @@
 	import LodgingModal from '$lib/components/lodging/LodgingModal.svelte';
 	import TransportationModal from '$lib/components/transportation/TransportationModal.svelte';
 	import LocationModal from '$lib/components/locations/LocationModal.svelte';
+	import CollectionModal from '$lib/components/CollectionModal.svelte';
+	import DeleteWarning from '$lib/components/DeleteWarning.svelte';
+	import ShareModal from '$lib/components/ShareModal.svelte';
+	import DotsHorizontal from '~icons/mdi/dots-horizontal';
+	import FileDocumentEdit from '~icons/mdi/file-document-edit';
+	import ShareVariant from '~icons/mdi/share-variant';
+	import ArchiveArrowDown from '~icons/mdi/archive-arrow-down';
+	import ArchiveArrowUp from '~icons/mdi/archive-arrow-up';
+	import LinkIcon from '~icons/mdi/link';
+	import DownloadIcon from '~icons/mdi/download';
+	import ContentCopy from '~icons/mdi/content-copy';
+	import TrashCan from '~icons/mdi/trashcan';
+	import Check from '~icons/mdi/check';
+	import ExitRun from '~icons/mdi/exit-run';
+	import { copyToClipboard } from '$lib/index';
 
 	const renderMarkdown = (markdown: string) => {
 		return marked(markdown) as string;
@@ -67,6 +82,109 @@
 	let selectedCalendarEvent: any = null;
 	let calendarLocation = '';
 	let calendarDescription = '';
+
+	// Collection action modals
+	let isCollectionModalOpen = false;
+	let isDeleteWarningOpen = false;
+	let isShareModalOpen = false;
+	let isDuplicating = false;
+	let isCopied = false;
+
+	async function copyCollectionLink() {
+		try {
+			await copyToClipboard(`${window.location.origin}/collections/${collection.id}`);
+			isCopied = true;
+			setTimeout(() => (isCopied = false), 2000);
+		} catch {
+			addToast('error', $t('adventures.copy_failed') || 'Copy failed');
+		}
+	}
+
+	async function archiveCollection(is_archived: boolean) {
+		const res = await fetch(`/api/collections/${collection.id}/`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ is_archived })
+		});
+		if (res.ok) {
+			collection = { ...collection, is_archived };
+			addToast('info', is_archived ? $t('adventures.archived_collection_message') : $t('adventures.unarchived_collection_message'));
+		}
+	}
+
+	async function exportCollectionZip() {
+		try {
+			const res = await fetch(`/api/collections/${collection.id}/export`);
+			if (!res.ok) { addToast('error', $t('adventures.export_failed') || 'Export failed'); return; }
+			const blob = await res.blob();
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = `collection-${String(collection.name).replace(/\s+/g, '_')}.zip`;
+			a.click();
+			URL.revokeObjectURL(url);
+			addToast('success', $t('adventures.export_success') || 'Exported collection');
+		} catch {
+			addToast('error', $t('adventures.export_failed') || 'Export failed');
+		}
+	}
+
+	async function duplicateCollection() {
+		if (isDuplicating) return;
+		isDuplicating = true;
+		try {
+			const res = await fetch(`/api/collections/${collection.id}/duplicate/`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' }
+			});
+			if (res.ok) {
+				const newCollection = await res.json();
+				addToast('success', $t('adventures.collection_duplicate_success'));
+				goto(`/collections/${newCollection.id}`);
+			} else {
+				addToast('error', $t('adventures.collection_duplicate_error'));
+			}
+		} catch {
+			addToast('error', $t('adventures.collection_duplicate_error'));
+		} finally {
+			isDuplicating = false;
+		}
+	}
+
+	async function deleteCollection() {
+		const res = await fetch(`/api/collections/${collection.id}`, { method: 'DELETE' });
+		if (res.ok) {
+			addToast('info', $t('adventures.delete_collection_success'));
+			goto('/collections');
+		}
+	}
+
+	async function leaveCollection() {
+		const res = await fetch(`/api/collections/${collection.id}/leave`, { method: 'POST' });
+		if (res.ok) {
+			addToast('info', $t('adventures.left_collection_message'));
+			goto('/collections');
+		}
+	}
+
+	function handleCollectionSaved(event: CustomEvent) {
+		const updated = event.detail;
+		collection = { ...collection, ...updated };
+		isCollectionModalOpen = false;
+	}
+
+	$: isOwner = (() => {
+		const u = data.user as any;
+		if (!u || !collection) return false;
+		const userUuid = u.uuid || null;
+		const username = u.username || null;
+		const pk = u.pk !== undefined && u.pk !== null ? String(u.pk) : null;
+		const owner = collection.user;
+		if (userUuid && owner === userUuid) return true;
+		if (username && owner === username) return true;
+		if (pk && owner === pk) return true;
+		return false;
+	})();
 
 	// Shared helpers for keeping collection sub-items in sync after modal actions
 	type CollectionArrayKey = 'locations' | 'transportations' | 'lodging' | 'notes' | 'checklists';
@@ -825,6 +943,30 @@
 	/>
 {/if}
 
+{#if isCollectionModalOpen}
+	<CollectionModal
+		collectionToEdit={collection}
+		on:close={() => (isCollectionModalOpen = false)}
+		on:save={handleCollectionSaved}
+		on:saveEdit={handleCollectionSaved}
+	/>
+{/if}
+
+{#if isDeleteWarningOpen}
+	<DeleteWarning
+		title={$t('adventures.delete_collection')}
+		button_text={$t('adventures.delete')}
+		description={$t('adventures.delete_collection_warning')}
+		is_warning={true}
+		on:close={() => (isDeleteWarningOpen = false)}
+		on:confirm={deleteCollection}
+	/>
+{/if}
+
+{#if isShareModalOpen}
+	<ShareModal {collection} on:close={() => (isShareModalOpen = false)} />
+{/if}
+
 {#if isNoteModalOpen}
 	<NoteModal
 		on:close={() => {
@@ -958,6 +1100,86 @@
 {#if collection}
 	<!-- Hero Section -->
 	<div class="relative">
+		<!-- Collection Actions (outside overflow-hidden hero so dropdown isn't clipped) -->
+		{#if canModifyCollection}
+			<div class="absolute top-4 right-4 z-[100]">
+				{#if isOwner}
+					<div class="dropdown dropdown-end">
+						<div tabindex="0" role="button" aria-haspopup="menu" class="btn btn-sm btn-neutral gap-2">
+							<DotsHorizontal class="w-5 h-5" />
+							{$t('adventures.actions')}
+						</div>
+						<ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box z-[99] w-64 p-2 shadow-xl border border-base-300 mt-1">
+							<li>
+								<button class="flex items-center gap-2" on:click={() => (isCollectionModalOpen = true)}>
+									<FileDocumentEdit class="w-4 h-4" />
+									{$t('adventures.edit_collection')}
+								</button>
+							</li>
+							<li>
+								<button class="flex items-center gap-2" on:click={() => (isShareModalOpen = true)}>
+									<ShareVariant class="w-4 h-4" />
+									{$t('adventures.share')}
+								</button>
+							</li>
+							{#if collection.is_public}
+								<li>
+									<button class="flex items-center gap-2" on:click={copyCollectionLink}>
+										{#if isCopied}
+											<Check class="w-4 h-4 text-success" />
+											<span>{$t('adventures.link_copied')}</span>
+										{:else}
+											<LinkIcon class="w-4 h-4" />
+											{$t('adventures.copy_link')}
+										{/if}
+									</button>
+								</li>
+							{/if}
+							{#if collection.is_archived}
+								<li>
+									<button class="flex items-center gap-2" on:click={() => archiveCollection(false)}>
+										<ArchiveArrowUp class="w-4 h-4" />
+										{$t('adventures.unarchive')}
+									</button>
+								</li>
+							{:else}
+								<li>
+									<button class="flex items-center gap-2" on:click={() => archiveCollection(true)}>
+										<ArchiveArrowDown class="w-4 h-4" />
+										{$t('adventures.archive')}
+									</button>
+								</li>
+							{/if}
+							<li>
+								<button class="flex items-center gap-2" on:click={exportCollectionZip}>
+									<DownloadIcon class="w-4 h-4" />
+									{$t('adventures.export_zip')}
+								</button>
+							</li>
+							<li>
+								<button class="flex items-center gap-2" on:click={duplicateCollection} disabled={isDuplicating}>
+									<ContentCopy class="w-4 h-4" />
+									{isDuplicating ? '...' : $t('adventures.duplicate')}
+								</button>
+							</li>
+							<div class="divider my-1"></div>
+							<li>
+								<button class="text-error flex items-center gap-2" on:click={() => (isDeleteWarningOpen = true)}>
+									<TrashCan class="w-4 h-4" />
+									{$t('adventures.delete')}
+								</button>
+							</li>
+						</ul>
+					</div>
+				{:else}
+					<button class="btn btn-sm btn-error gap-2" on:click={leaveCollection}>
+						<ExitRun class="w-4 h-4" />
+						{$t('adventures.leave_collection')}
+					</button>
+				{/if}
+			</div>
+		{/if}
+
 		<div
 			class="hero min-h-[60vh] relative overflow-hidden"
 			class:min-h-[30vh]={!heroImages || heroImages.length === 0}

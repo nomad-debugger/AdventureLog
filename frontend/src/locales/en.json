@@ -67,6 +67,7 @@
 		"latest_travel_experiences": "Your latest travel experiences"
 	},
 	"adventures": {
+		"actions": "Actions",
 		"collection_remove_location_success": "Location removed from collection successfully!",
 		"collection_remove_location_error": "Error removing location from collection",
 		"collection_link_location_success": "Location linked to collection successfully!",
