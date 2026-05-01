@@ -20,6 +20,7 @@
 	import Plus from '~icons/mdi/plus';
 	import CollectionLink from '../CollectionLink.svelte';
 	import DotsHorizontal from '~icons/mdi/dots-horizontal';
+	import MergeIcon from '~icons/mdi/merge';
 	import DeleteWarning from '../DeleteWarning.svelte';
 	import CardCarousel from '../CardCarousel.svelte';
 	import { t } from 'svelte-i18n';
@@ -544,6 +545,21 @@
 											</button>
 										</li>
 									{/if}
+								{/if}
+
+								{#if user?.uuid == adventure.user?.uuid && !itineraryItem}
+									<li>
+										<button
+											on:click={() => {
+												isActionsMenuOpen = false;
+												dispatch('merge', adventure);
+											}}
+											class="flex items-center gap-2"
+										>
+											<MergeIcon class="w-4 h-4" />
+											Merge with other locations
+										</button>
+									</li>
 								{/if}
 
 								{#if user.uuid == adventure.user?.uuid}

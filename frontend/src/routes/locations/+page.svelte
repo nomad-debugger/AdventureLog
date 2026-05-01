@@ -17,6 +17,7 @@
 	import Tag from '~icons/mdi/tag';
 	import Compass from '~icons/mdi/compass';
 	import NewLocationModal from '$lib/components/locations/LocationModal.svelte';
+	import MergeLocationsModal from '$lib/components/MergeLocationsModal.svelte';
 
 	export let data: any;
 
@@ -58,6 +59,8 @@
 	let adventureToEdit: Location | null = null;
 	let isLocationModalOpen: boolean = false;
 	let sidebarOpen = false;
+	let isMergeModalOpen = false;
+	let locationToMerge: Location | null = null;
 
 	function syncTypesFromUrl() {
 		if (typeof window === 'undefined') {
@@ -179,6 +182,20 @@
 		isLocationModalOpen = true;
 	}
 
+	function handleMerge(event: CustomEvent<Location>) {
+		locationToMerge = event.detail;
+		isMergeModalOpen = true;
+	}
+
+	function handleMerged(event: CustomEvent<{ location: Location; mergedIds: string[] }>) {
+		const { location, mergedIds } = event.detail;
+		adventures = adventures
+			.filter((a) => !mergedIds.includes(a.id))
+			.map((a) => (a.id === location.id ? location : a));
+		isMergeModalOpen = false;
+		locationToMerge = null;
+	}
+
 	function toggleSidebar() {
 		sidebarOpen = !sidebarOpen;
 	}
@@ -208,6 +225,14 @@
 
 {#if is_category_modal_open}
 	<CategoryModal on:close={() => (is_category_modal_open = false)} />
+{/if}
+
+{#if isMergeModalOpen && locationToMerge}
+	<MergeLocationsModal
+		baseLocation={locationToMerge}
+		on:merged={handleMerged}
+		on:close={() => { isMergeModalOpen = false; locationToMerge = null; }}
+	/>
 {/if}
 
 <div class="min-h-screen bg-gradient-to-br from-base-200 via-base-100 to-base-200">
@@ -299,6 +324,7 @@
 								{adventure}
 								on:delete={deleteAdventure}
 								on:edit={editAdventure}
+								on:merge={handleMerge}
 								on:duplicate={(e) => {
 									// Add the new location to the beginning of the list
 									adventures = [e.detail, ...adventures];

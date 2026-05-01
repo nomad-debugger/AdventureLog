@@ -158,6 +158,52 @@ class LocationViewSet(viewsets.ModelViewSet):
 
     # ==================== CUSTOM ACTIONS ====================
 
+    @action(detail=True, methods=['post'])
+    def merge(self, request, pk=None):
+        """Merge one or more duplicate locations into this base location.
+
+        Collection memberships and itinerary references from each duplicate
+        are transferred to the base; duplicates are then permanently deleted.
+        Only the base location's metadata is retained.
+        """
+        base = self.get_object()
+        if base.user != request.user:
+            raise PermissionDenied("Only the owner can merge locations.")
+
+        location_ids = request.data.get('location_ids', [])
+        if not location_ids:
+            return Response({'error': 'No locations specified.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        duplicates = list(Location.objects.filter(id__in=location_ids, user=request.user))
+        if len(duplicates) != len(location_ids):
+            return Response(
+                {'error': 'Some locations were not found or are not owned by you.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ct = ContentType.objects.get_for_model(Location)
+        merged_ids = []
+
+        with transaction.atomic():
+            for dup in duplicates:
+                # Transfer collection memberships
+                for col in dup.collections.all():
+                    base.collections.add(col)
+
+                # Transfer visits (and their images/attachments/activities via cascade)
+                Visit.objects.filter(location=dup).update(location=base)
+
+                # Reroute itinerary items that referenced the duplicate
+                CollectionItineraryItem.objects.filter(
+                    content_type=ct, object_id=dup.pk
+                ).update(object_id=base.pk)
+
+                merged_ids.append(str(dup.pk))
+                dup.delete()
+
+        serializer = self.get_serializer(base)
+        return Response({'location': serializer.data, 'merged_ids': merged_ids})
+
     @action(detail=False, methods=['get'])
     def filtered(self, request):
         """Filter locations by category types and visit status."""
