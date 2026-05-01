@@ -114,9 +114,7 @@
 	$: {
 		let url = new URL($page.url);
 		let page = url.searchParams.get('page');
-		if (page) {
-			currentPage = parseInt(page);
-		}
+		currentPage = page ? parseInt(page) : 1;
 	}
 
 	$: {
