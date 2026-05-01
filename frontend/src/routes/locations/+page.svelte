@@ -62,7 +62,7 @@
 		}
 	}
 
-	let resultsPerPage: number = 25;
+	let resultsPerPage: number = 24;
 	let count = data.props.count || 0;
 	let visitedCount = data.props.visitedCount ?? 0;
 	let plannedCount = data.props.plannedCount ?? 0;
