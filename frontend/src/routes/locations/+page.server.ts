@@ -28,20 +28,29 @@ export const load = (async (event) => {
 		const page = event.url.searchParams.get('page') || '1';
 		const is_visited = event.url.searchParams.get('is_visited') || 'all';
 
-		let initialFetch = await event.fetch(
-			`${serverEndpoint}/api/locations/filtered?types=${typeString}&order_by=${order_by}&order_direction=${order_direction}&include_collections=${include_collections}&page=${page}&is_visited=${is_visited}`,
-			{
-				headers: {
-					Cookie: `sessionid=${event.cookies.get('sessionid')}`
-				},
-				credentials: 'include'
-			}
-		);
+		const sessionCookie = `sessionid=${event.cookies.get('sessionid')}`;
+
+		const filterBase = `types=${typeString}&order_by=${order_by}&order_direction=${order_direction}&include_collections=${include_collections}`;
+
+		const [initialFetch, visitedCountFetch, plannedCountFetch] = await Promise.all([
+			event.fetch(
+				`${serverEndpoint}/api/locations/filtered?${filterBase}&page=${page}&is_visited=${is_visited}`,
+				{ headers: { Cookie: sessionCookie }, credentials: 'include' }
+			),
+			event.fetch(
+				`${serverEndpoint}/api/locations/filtered?${filterBase}&page=1&is_visited=true`,
+				{ headers: { Cookie: sessionCookie }, credentials: 'include' }
+			),
+			event.fetch(
+				`${serverEndpoint}/api/locations/filtered?${filterBase}&page=1&is_visited=false`,
+				{ headers: { Cookie: sessionCookie }, credentials: 'include' }
+			)
+		]);
 
 		if (!initialFetch.ok) {
 			let error_message = await initialFetch.json();
 			console.error(error_message);
-			console.error('Failed to fetch visited adventures');
+			console.error('Failed to fetch adventures');
 			return redirect(302, '/login');
 		} else {
 			let res = await initialFetch.json();
@@ -51,10 +60,15 @@ export const load = (async (event) => {
 			adventures = [...adventures, ...visited];
 		}
 
+		const visitedCount = visitedCountFetch.ok ? (await visitedCountFetch.json()).count ?? 0 : 0;
+		const plannedCount = plannedCountFetch.ok ? (await plannedCountFetch.json()).count ?? 0 : 0;
+
 		return {
 			props: {
 				adventures,
-				count
+				count,
+				visitedCount,
+				plannedCount
 			}
 		};
 	}
