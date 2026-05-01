@@ -32,9 +32,19 @@ export const load = (async (event) => {
 
 		const sessionCookie = `sessionid=${event.cookies.get('sessionid')}`;
 
-		const [initialFetch, countriesFetch, citiesFetch] = await Promise.all([
+		const filterBase = `types=${typeString}&order_by=${order_by}&order_direction=${order_direction}&include_collections=${include_collections}${country_codes.map((c) => `&country_code=${c}`).join('')}${city_ids.map((c) => `&city_id=${c}`).join('')}`;
+
+		const [initialFetch, visitedCountFetch, plannedCountFetch, countriesFetch, citiesFetch] = await Promise.all([
 			event.fetch(
-				`${serverEndpoint}/api/locations/filtered?types=${typeString}&order_by=${order_by}&order_direction=${order_direction}&include_collections=${include_collections}&page=${page}&is_visited=${is_visited}${country_codes.map((c) => `&country_code=${c}`).join('')}${city_ids.map((c) => `&city_id=${c}`).join('')}`,
+				`${serverEndpoint}/api/locations/filtered?${filterBase}&page=${page}&is_visited=${is_visited}`,
+				{ headers: { Cookie: sessionCookie }, credentials: 'include' }
+			),
+			event.fetch(
+				`${serverEndpoint}/api/locations/filtered?${filterBase}&page=1&is_visited=true`,
+				{ headers: { Cookie: sessionCookie }, credentials: 'include' }
+			),
+			event.fetch(
+				`${serverEndpoint}/api/locations/filtered?${filterBase}&page=1&is_visited=false`,
 				{ headers: { Cookie: sessionCookie }, credentials: 'include' }
 			),
 			event.fetch(`${serverEndpoint}/api/locations/countries/`, {
@@ -60,6 +70,8 @@ export const load = (async (event) => {
 			adventures = [...adventures, ...visited];
 		}
 
+		const visitedCount = visitedCountFetch.ok ? (await visitedCountFetch.json()).count ?? 0 : 0;
+		const plannedCount = plannedCountFetch.ok ? (await plannedCountFetch.json()).count ?? 0 : 0;
 		const countries = countriesFetch.ok ? await countriesFetch.json() : [];
 		const cities = citiesFetch.ok ? await citiesFetch.json() : [];
 
@@ -67,6 +79,8 @@ export const load = (async (event) => {
 			props: {
 				adventures,
 				count,
+				visitedCount,
+				plannedCount,
 				countries,
 				cities
 			}

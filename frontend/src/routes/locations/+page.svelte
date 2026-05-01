@@ -62,8 +62,10 @@
 		}
 	}
 
-	let resultsPerPage: number = 25;
+	let resultsPerPage: number = 24;
 	let count = data.props.count || 0;
+	let visitedCount = data.props.visitedCount ?? 0;
+	let plannedCount = data.props.plannedCount ?? 0;
 	let totalPages = Math.ceil(count / resultsPerPage);
 	let currentPage: number = 1;
 
@@ -128,9 +130,7 @@
 	$: {
 		let url = new URL($page.url);
 		let page = url.searchParams.get('page');
-		if (page) {
-			currentPage = parseInt(page);
-		}
+		currentPage = page ? parseInt(page) : 1;
 	}
 
 	$: {
@@ -141,6 +141,8 @@
 			count = data.props.count;
 			totalPages = Math.ceil(count / resultsPerPage);
 		}
+		visitedCount = data.props.visitedCount ?? 0;
+		plannedCount = data.props.plannedCount ?? 0;
 	}
 
 	$: {
@@ -213,13 +215,6 @@
 		sidebarOpen = !sidebarOpen;
 	}
 
-	function getVisitedCount() {
-		return adventures.filter((a) => a.is_visited).length;
-	}
-
-	function getPlannedCount() {
-		return adventures.filter((a) => !a.is_visited).length;
-	}
 </script>
 
 <svelte:head>
@@ -271,8 +266,8 @@
 									</h1>
 									<p class="text-sm text-base-content/60">
 										{count}
-										{$t('locations.locations')} • {getVisitedCount()}
-										{$t('adventures.visited')} • {getPlannedCount()}
+										{$t('locations.locations')} • {visitedCount}
+										{$t('adventures.visited')} • {plannedCount}
 										{$t('adventures.planned')}
 									</p>
 								</div>
@@ -287,14 +282,14 @@
 										<Eye class="w-5 h-5" />
 									</div>
 									<div class="stat-title text-xs">{$t('adventures.visited')}</div>
-									<div class="stat-value text-lg">{getVisitedCount()}</div>
+									<div class="stat-value text-lg">{visitedCount}</div>
 								</div>
 								<div class="stat py-2 px-4">
 									<div class="stat-figure text-secondary">
 										<Calendar class="w-5 h-5" />
 									</div>
 									<div class="stat-title text-xs">{$t('adventures.planned')}</div>
-									<div class="stat-value text-lg">{getPlannedCount()}</div>
+									<div class="stat-value text-lg">{plannedCount}</div>
 								</div>
 							</div>
 						</div>
