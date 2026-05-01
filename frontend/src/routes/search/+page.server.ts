@@ -33,6 +33,7 @@ export const load = (async (event) => {
 	let data = await res.json();
 
 	return {
+		user: event.locals.user,
 		locations: data.locations,
 		collections: data.collections,
 		users: data.users,
