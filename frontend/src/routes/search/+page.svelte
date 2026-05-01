@@ -5,6 +5,8 @@
 	import CountryCard from '$lib/components/cards/CountryCard.svelte';
 	import CollectionCard from '$lib/components/cards/CollectionCard.svelte';
 	import UserCard from '$lib/components/cards/UserCard.svelte';
+	import NewLocationModal from '$lib/components/locations/LocationModal.svelte';
+	import MergeLocationsModal from '$lib/components/MergeLocationsModal.svelte';
 	import { page } from '$app/stores';
 	import type { PageData } from './$types';
 	import { t } from 'svelte-i18n';
@@ -36,6 +38,25 @@
 	$: visited_regions = data.visited_regions as VisitedRegion[];
 	$: visited_cities = data.visited_cities as VisitedCity[];
 
+	let adventureToEdit: Location | null = null;
+	let isLocationModalOpen = false;
+	let locationBeingUpdated: Location | undefined = undefined;
+	let isMergeModalOpen = false;
+	let locationToMerge: Location | null = null;
+
+	$: if (locationBeingUpdated?.id) {
+		locations = locations.map((l) => (l.id === locationBeingUpdated?.id ? locationBeingUpdated : l));
+	}
+
+	function handleMerged(event: CustomEvent<{ location: Location; mergedIds: string[] }>) {
+		const { location, mergedIds } = event.detail;
+		locations = locations
+			.filter((l) => !mergedIds.includes(l.id))
+			.map((l) => (l.id === location.id ? location : l));
+		isMergeModalOpen = false;
+		locationToMerge = null;
+	}
+
 	// new stats
 	$: totalResults =
 		locations.length +
@@ -51,6 +72,23 @@
 	<title>Search: {query}</title>
 	<meta name="description" content="AdventureLog global search results for {query}" />
 </svelte:head>
+
+{#if isLocationModalOpen}
+	<NewLocationModal
+		on:close={() => (isLocationModalOpen = false)}
+		user={data.user}
+		locationToEdit={adventureToEdit}
+		bind:location={locationBeingUpdated}
+	/>
+{/if}
+
+{#if isMergeModalOpen && locationToMerge}
+	<MergeLocationsModal
+		baseLocation={locationToMerge}
+		on:merged={handleMerged}
+		on:close={() => { isMergeModalOpen = false; locationToMerge = null; }}
+	/>
+{/if}
 
 <div class="min-h-screen bg-gradient-to-br from-base-200 via-base-100 to-base-200">
 	<!-- Header -->
@@ -104,7 +142,14 @@
 					</div>
 					<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
 						{#each locations as adventure}
-							<LocationCard {adventure} user={null} />
+							<LocationCard
+								{adventure}
+								user={data.user}
+								on:delete={(e) => { locations = locations.filter((l) => l.id !== e.detail); }}
+								on:edit={(e) => { adventureToEdit = e.detail; isLocationModalOpen = true; }}
+								on:merge={(e) => { locationToMerge = e.detail; isMergeModalOpen = true; }}
+								on:duplicate={(e) => { locations = [e.detail, ...locations]; }}
+							/>
 						{/each}
 					</div>
 				</div>
